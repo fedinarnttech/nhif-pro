@@ -22,17 +22,16 @@ export default function Home() {
   const [search, setSearch] = useState(""); const [cooldown, setCooldown] = useState(0); const [displayName, setDisplayName] = useState("");
   const [isAdminAccount, setIsAdminAccount] = useState(false);
 
-  useEffect(() => { const un = onAuthStateChanged(auth, async (u) => { setUser(u); if (u) { setPage("dashboard"); await loadData(u.email, u.displayName || ""); } }); return () => un(); }, []);
+  useEffect(() => { const un = onAuthStateChanged(auth, async (u) => { setUser(u); if (u) { setPage("dashboard"); await loadData(u.email || "", u.displayName || ""); } }); return () => un(); }, []);
   useEffect(() => { if (cooldown <= 0) return; const t = setTimeout(() => setCooldown(cooldown - 1), 1000); return () => clearTimeout(t); }, [cooldown]);
 
-  const loadData = async (currentEmail?: string, authName?: string) => {
+  const loadData = async (currentEmail?: string | null, authName?: string | null) => {
     try {
       const mSnap = await getDocs(collection(db, "members")); const mList = mSnap.docs.map((d) => ({ id: d.id, ...d.data() } as any)); setMembers(mList);
       const cSnap = await getDocs(collection(db, "claims")); setClaims(cSnap.docs.map((d) => ({ id: d.id, ...d.data() })));
       const dSnap = await getDocs(collection(db, "dependants")); setDependants(dSnap.docs.map((d) => ({ id: d.id, ...d.data() })));
       const me = mList.find((m) => m.email === (currentEmail || user?.email));
       if (me?.name) setDisplayName(me.name); else if (authName) setDisplayName(authName);
-      // ADMIN CHECK: Firestore role = admin OR email = admin@nhif.co.ke
       if (me?.role === "admin" || currentEmail === ADMIN_EMAIL || user?.email === ADMIN_EMAIL) setIsAdminAccount(true); else setIsAdminAccount(false);
     } catch (e: any) { setErr("Firestore: " + e.message); }
   };
@@ -50,7 +49,6 @@ export default function Home() {
       const cred = await createUserWithEmailAndPassword(auth, email, password);
       await updateProfile(cred.user, { displayName: name.trim() });
       try { await sendEmailVerification(cred.user); } catch {}
-      // If email is admin email, save role = admin, else member
       const role = email.toLowerCase() === ADMIN_EMAIL ? "admin" : "member";
       await addDoc(collection(db, "members"), { uid: cred.user.uid, name: name.trim(), email, idNo: idNo.trim(), phone, county, role, status: "Active", createdAt: new Date().toISOString() });
       setDisplayName(name.trim());
